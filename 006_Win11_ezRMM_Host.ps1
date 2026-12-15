@@ -30,9 +30,26 @@ Write-Host -ForegroundColor White "Z> Installing Modules and starting OS Deploy"
 Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force
 Import-Module OSD -Force
 
+# Z> 26H2 needs OSD 26.9.30 or newer. Older ez Cloud Deploy sticks only know up to 25H2: fall back so they keep working.
+$ezOSBuild = "26H2"
+$ezOSBuildSupported = (Get-Command Start-OSDCloud).Parameters['OSBuild'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues }
+if ($ezOSBuildSupported -and ($ezOSBuildSupported -notcontains $ezOSBuild)) {
+    Write-Warning "Z> This stick runs OSD $((Get-Module OSD).Version), which does not know $ezOSBuild yet. Installing 25H2 instead. Please make a new ez Cloud Deploy stick."
+    $ezOSBuild = "25H2"
+}
+Write-Host -ForegroundColor White "Z> Installing Windows 11 $ezOSBuild"
+
+# Z> Windows Update (incl. drivers) en Defender updates lopen in SetupComplete, dus voor de eerste OOBE.
+# Z> Firmware (BIOS/UEFI via Microsoft Update Catalog) staat aan in $Params; die wordt overgeslagen op batterij, dus laptops aan de lader.
+$Global:MyOSDCloud = [ordered]@{
+    WindowsUpdate         = [bool]$true
+    WindowsUpdateDrivers  = [bool]$true
+    WindowsDefenderUpdate = [bool]$true
+}
+
 $Params = @{
     OSVersion = "Windows 11"
-    OSBuild = "25H2"
+    OSBuild = $ezOSBuild
     OSEdition = "Pro"
     OSLanguage = "en-us"
     OSLicense = "Retail"
@@ -40,6 +57,7 @@ $Params = @{
     SkipODT = $true
     Screenshot = $true 
     Restart = $false   
+    Firmware = $true
     ZTI = $true 
 }
 Start-OSDCloud @Params
